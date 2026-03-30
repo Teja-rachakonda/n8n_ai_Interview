@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>AI Interview System</title>
+    <style>
+        body {
+            font-family: Arial;
+            background: #0f172a;
+            color: white;
+            text-align: center;
+            padding: 40px;
+        }
+
+        input, button {
+            padding: 12px;
+            margin: 10px;
+            width: 300px;
+            border-radius: 6px;
+            border: none;
+            font-size: 16px;
+        }
+
+        button {
+            background: #22c55e;
+            color: white;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #16a34a;
+        }
+
+        #questionBox, #resultBox {
+            margin-top: 20px;
+            padding: 20px;
+            background: #1e293b;
+            border-radius: 10px;
+        }
+
+        #timer {
+            color: #facc15;
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body>
+
+<h1>🤖 AI Interview System</h1>
+
+<!-- START SCREEN -->
+<div id="startBox">
+    <input id="email" placeholder="Enter Email"><br>
+    <input id="skills" placeholder="Enter Skills"><br>
+    <button onclick="startInterview()">Start Interview</button>
+</div>
+
+<!-- QUESTION SCREEN -->
+<div id="questionBox" style="display:none;">
+    <h2 id="question"></h2>
+    <p id="timer"></p>
+
+    <input id="answer" placeholder="Type or speak your answer"><br>
+
+    <button onclick="startListening()">🎤 Speak Answer</button><br>
+    <button onclick="sendAnswer()">Submit Answer</button>
+</div>
+
+<!-- RESULT SCREEN -->
+<div id="resultBox" style="display:none;">
+    <h2>Final Result</h2>
+    <p id="result"></p>
+</div>
+
+<script>
+let session_id = null;
+let recognition = null;
+
+// 🚀 Start Interview
+async function startInterview() {
+    const email = document.getElementById("email").value;
+    const skills = document.getElementById("skills").value;
+
+    const res = await fetch("http://127.0.0.1:8000/start-interview", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ email, skills })
+    });
+
+    const data = await res.json();
+
+    session_id = data.session_id;
+
+    document.getElementById("startBox").style.display = "none";
+    document.getElementById("questionBox").style.display = "block";
+
+    document.getElementById("question").innerText = data.question;
+
+    speak(data.question); // 🔊 AI speaks
+}
+
+// 🔊 Text-to-Speech
+function speak(text) {
+    const speech = new SpeechSynthesisUtterance(text);
+    speech.lang = "en-US";
+    window.speechSynthesis.speak(speech);
+}
+
+// 🎤 Speech-to-Text
+function startListening() {
+    if (!('webkitSpeechRecognition' in window)) {
+        alert("Speech recognition not supported in this browser. Use Chrome.");
+        return;
+    }
+
+    recognition = new webkitSpeechRecognition();
+    recognition.lang = "en-US";
+
+    recognition.onresult = function(event) {
+        const transcript = event.results[0][0].transcript;
+        document.getElementById("answer").value = transcript;
+    };
+
+    recognition.start();
+}
+
+// 📤 Send Answer
+async function sendAnswer() {
+    const answer = document.getElementById("answer").value;
+
+    const res = await fetch("http://127.0.0.1:8000/next-question", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+            session_id: session_id,
+            answer: answer
+        })
+    });
+
+    const data = await res.json();
+
+    if (data.status === "completed") {
+    document.getElementById("questionBox").style.display = "none";
+    document.getElementById("resultBox").style.display = "block";
+
+    document.getElementById("result").innerText =
+        "✅ Your interview is completed.\n📧 Result will be sent to your email shortly.";
+
+    } else {
+        document.getElementById("question").innerText = data.question;
+        document.getElementById("timer").innerText = "Time Left: " + data.time_left + " sec";
+        document.getElementById("answer").value = "";
+
+        speak(data.question); // 🔊 next question
+    }
+}
+</script>
+
+</body>
+</html>

@@ -1,51 +1,138 @@
 <!DOCTYPE html>
-
-<html>
+<html lang="en">
 <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>AI Interview System</title>
     <style>
         body {
-            font-family: Arial;
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
             background: #0f172a;
             color: white;
             text-align: center;
             padding: 40px;
         }
 
-```
-    input, button {
-        padding: 12px;
-        margin: 10px;
-        width: 300px;
-        border-radius: 6px;
-        border: none;
-        font-size: 16px;
-    }
+        input, button, select, textarea {
+            padding: 12px;
+            margin: 10px;
+            width: 300px;
+            border-radius: 6px;
+            border: none;
+            font-size: 16px;
+            font-family: inherit;
+        }
 
-    button {
-        background: #22c55e;
-        color: white;
-        cursor: pointer;
-    }
+        textarea#answer {
+            width: 80%;
+            max-width: 600px;
+            min-height: 110px;
+            resize: vertical;
+        }
 
-    button:hover {
-        background: #16a34a;
-    }
+        button {
+            background: #22c55e;
+            color: white;
+            cursor: pointer;
+        }
 
-    #questionBox, #resultBox {
-        margin-top: 20px;
-        padding: 20px;
-        background: #1e293b;
-        border-radius: 10px;
-    }
+        button:hover { background: #16a34a; }
+        button:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+            background: #22c55e;
+        }
 
-    #timer {
-        color: #facc15;
-        font-weight: bold;
-    }
-</style>
-```
+        button.secondary {
+            background: transparent;
+            color: #94a3b8;
+            border: 1px solid #475569;
+        }
+        button.secondary:hover { background: #334155; color: white; }
 
+        #questionBox, #resultBox {
+            margin: 20px auto;
+            padding: 24px;
+            background: #1e293b;
+            border-radius: 10px;
+            max-width: 700px;
+        }
+
+        #timer {
+            color: #facc15;
+            font-weight: bold;
+            font-size: 18px;
+            margin: 0;
+        }
+        #timer.warning { color: #fb923c; }
+        #timer.critical { color: #ef4444; animation: pulse 1s infinite; }
+        @keyframes pulse { 50% { opacity: 0.5; } }
+
+        #thinking {
+            display: none;
+            color: #94a3b8;
+            font-style: italic;
+            margin-top: 10px;
+        }
+        #thinking::after {
+            content: '';
+            display: inline-block;
+            width: 1em;
+            text-align: left;
+            animation: dots 1.5s steps(4, end) infinite;
+        }
+        @keyframes dots {
+            0%, 20% { content: ''; }
+            40% { content: '.'; }
+            60% { content: '..'; }
+            80%, 100% { content: '...'; }
+        }
+
+        #micState {
+            display: none;
+            color: #ef4444;
+            font-weight: bold;
+            margin-top: 8px;
+        }
+        #micState::before {
+            content: '●';
+            display: inline-block;
+            margin-right: 6px;
+            animation: pulse 1s infinite;
+        }
+
+        #progress {
+            color: #94a3b8;
+            font-size: 14px;
+            margin-bottom: 4px;
+        }
+
+        .score-display {
+            font-size: 48px;
+            font-weight: bold;
+            color: #22c55e;
+            margin: 16px 0 4px;
+        }
+        .score-display.fail { color: #ef4444; }
+        .decision-badge {
+            display: inline-block;
+            padding: 6px 16px;
+            border-radius: 999px;
+            font-weight: bold;
+            font-size: 14px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            background: #166534;
+            color: white;
+        }
+        .decision-badge.fail { background: #991b1b; }
+        .feedback-text {
+            margin-top: 20px;
+            text-align: left;
+            line-height: 1.5;
+            color: #cbd5e1;
+        }
+    </style>
 </head>
 
 <body>
@@ -53,101 +140,204 @@
 <h1>🤖 AI Interview System</h1>
 
 <!-- START SCREEN -->
-
 <div id="startBox">
     <input id="email" placeholder="Enter Email"><br>
     <input id="skills" placeholder="Enter Skills"><br>
+    <select id="difficulty">
+        <option value="easy">Easy — fundamentals (junior)</option>
+        <option value="medium" selected>Medium — applied (mid-level)</option>
+        <option value="hard">Hard — internals & trade-offs (senior)</option>
+    </select><br>
     <button onclick="startInterview()">Start Interview</button>
 </div>
 
 <!-- QUESTION SCREEN -->
-
 <div id="questionBox" style="display:none;">
-    <h2 id="question"></h2>
+    <p id="progress"></p>
     <p id="timer"></p>
+    <h2 id="question"></h2>
+    <button id="replayBtn" class="secondary" onclick="replayQuestion()" style="width:auto;padding:6px 14px;font-size:14px;">🔊 Replay</button>
 
-```
-<input id="answer" placeholder="Type or speak your answer"><br>
+    <br>
+    <textarea id="answer" placeholder="Type or speak your answer..."></textarea>
+    <br>
 
-<button onclick="startListening()">🎤 Speak Answer</button><br>
-<button onclick="sendAnswer()">Submit Answer</button>
-```
-
+    <button id="micBtn" class="secondary" onclick="startListening()">🎤 Speak Answer</button>
+    <button id="submitBtn" onclick="sendAnswer()">Submit Answer</button>
+    <p id="micState">Listening</p>
+    <p id="thinking">Thinking</p>
+    <p id="error" style="color:#f87171;"></p>
 </div>
 
 <!-- RESULT SCREEN -->
-
 <div id="resultBox" style="display:none;">
-    <h2 id="resultTitle"></h2>
-    <p id="result"></p>
+    <h2>Interview Complete</h2>
+    <div id="scoreDisplay" class="score-display"></div>
+    <div id="decisionBadge" class="decision-badge"></div>
+    <p id="feedbackText" class="feedback-text"></p>
+    <p style="color:#64748b;font-size:13px;margin-top:24px;">📧 A copy of these results will be sent to your email.</p>
 </div>
 
 <script>
+const API_BASE = "http://127.0.0.1:8000";
 let session_id = null;
 let recognition = null;
+let isSubmitting = false;
+let currentQuestion = "";
+let questionNumber = 0;
+let timerInterval = null;
+let timeLeft = 0;
 
-// 🔥 YOUR N8N WEBHOOK
-const N8N_WEBHOOK = "https://n8n.srv1528803.hstgr.cloud/webhook/interview-start";
+function showError(msg) {
+    const el = document.getElementById("error");
+    if (el) el.innerText = msg || "";
+}
 
-// 🚀 Start Interview
-async function startInterview() {
-    const email = document.getElementById("email").value;
-    const skills = document.getElementById("skills").value;
+function setSubmitting(value) {
+    isSubmitting = value;
+    const submitBtn = document.getElementById("submitBtn");
+    const micBtn = document.getElementById("micBtn");
+    const thinking = document.getElementById("thinking");
+    if (submitBtn) submitBtn.disabled = value;
+    if (micBtn) micBtn.disabled = value;
+    if (thinking) thinking.style.display = value ? "block" : "none";
+}
 
-    if (!email) {
-        alert("Please enter email");
-        return;
-    }
+function setMicState(active) {
+    const el = document.getElementById("micState");
+    if (el) el.style.display = active ? "block" : "none";
+}
 
-    try {
-        // STEP 1: CALL N8N (CHECK SELECTION)
-        const res = await fetch(`${N8N_WEBHOOK}?email=${email}`);
-        const data = await res.json();
+// Live countdown timer — ticks every second locally between server updates.
+function startTimer(seconds) {
+    stopTimer();
+    timeLeft = seconds;
+    renderTimer();
+    timerInterval = setInterval(() => {
+        timeLeft = Math.max(0, timeLeft - 1);
+        renderTimer();
+        if (timeLeft === 0) stopTimer();
+    }, 1000);
+}
 
-        console.log("Webhook Response:", data);
-
-        // ❌ NOT SELECTED
-        if (!data || data.status !== "Selected for Interview") {
-            document.getElementById("startBox").style.display = "none";
-            document.getElementById("resultBox").style.display = "block";
-
-            document.getElementById("resultTitle").innerText = "❌ Not Selected";
-            document.getElementById("result").innerText =
-                "You are not selected for the interview.";
-            return;
-        }
-
-        // ✅ SELECTED → START AI INTERVIEW
-        startAIInterview(email, skills);
-
-    } catch (error) {
-        console.error(error);
-        alert("Error connecting to server");
+function stopTimer() {
+    if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
     }
 }
 
-// 🚀 Start AI Interview (LOCAL BACKEND)
-async function startAIInterview(email, skills) {
-    const res = await fetch("http://127.0.0.1:8000/start-interview", {
+function renderTimer() {
+    const el = document.getElementById("timer");
+    if (!el) return;
+    el.innerText = `⏱  ${timeLeft}s remaining`;
+    el.classList.remove("warning", "critical");
+    if (timeLeft <= 15) el.classList.add("critical");
+    else if (timeLeft <= 45) el.classList.add("warning");
+}
+
+function setProgress() {
+    const el = document.getElementById("progress");
+    if (el) el.innerText = `Question ${questionNumber}`;
+}
+
+function replayQuestion() {
+    if (currentQuestion) speak(currentQuestion);
+}
+
+// Parse the legacy free-text "Score: N\nDecision: X\nFeedback: ..." format
+// from the backend into structured fields the result screen can render.
+function parseFinalResult(text) {
+    if (!text) return { score: null, decision: null, feedback: text || "" };
+    const scoreMatch = text.match(/Score:\s*(\d+)/i);
+    const decisionMatch = text.match(/Decision:\s*(Pass|Fail)/i);
+    const feedbackMatch = text.match(/Feedback:\s*([\s\S]+)$/i);
+    return {
+        score: scoreMatch ? parseInt(scoreMatch[1], 10) : null,
+        decision: decisionMatch ? decisionMatch[1] : null,
+        feedback: feedbackMatch ? feedbackMatch[1].trim() : text,
+    };
+}
+
+function showResult(finalResultText) {
+    stopTimer();
+    document.getElementById("questionBox").style.display = "none";
+    document.getElementById("resultBox").style.display = "block";
+
+    const parsed = parseFinalResult(finalResultText);
+    const scoreEl = document.getElementById("scoreDisplay");
+    const badgeEl = document.getElementById("decisionBadge");
+    const feedbackEl = document.getElementById("feedbackText");
+
+    if (parsed.score !== null) {
+        scoreEl.innerText = `${parsed.score} / 10`;
+        scoreEl.classList.toggle("fail", parsed.decision === "Fail");
+    } else {
+        scoreEl.innerText = "—";
+    }
+
+    if (parsed.decision) {
+        badgeEl.innerText = parsed.decision;
+        badgeEl.classList.toggle("fail", parsed.decision === "Fail");
+        badgeEl.style.display = "inline-block";
+    } else {
+        badgeEl.style.display = "none";
+    }
+
+    feedbackEl.innerText = parsed.feedback;
+}
+
+async function postJSON(url, body) {
+    const res = await fetch(url, {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({ email, skills })
+        body: JSON.stringify(body)
     });
+    if (!res.ok) {
+        let detail = `Request failed (${res.status})`;
+        try {
+            const err = await res.json();
+            if (err && err.detail) detail = err.detail;
+        } catch (_) {}
+        throw new Error(detail);
+    }
+    return res.json();
+}
 
-    const data = await res.json();
+// 🚀 Start Interview
+async function startInterview() {
+    const email = document.getElementById("email").value.trim();
+    const skills = document.getElementById("skills").value.trim();
+    const difficulty = document.getElementById("difficulty").value;
+    if (!email || !skills) {
+        showError("Please enter both email and skills.");
+        return;
+    }
+    showError("");
 
-    session_id = data.session_id;
+    try {
+        const data = await postJSON(`${API_BASE}/start-interview`, { email, skills, difficulty });
+        session_id = data.session_id;
+        currentQuestion = data.question;
+        questionNumber = 1;
 
-    document.getElementById("startBox").style.display = "none";
-    document.getElementById("questionBox").style.display = "block";
+        document.getElementById("startBox").style.display = "none";
+        document.getElementById("questionBox").style.display = "block";
+        document.getElementById("question").innerText = data.question;
+        setProgress();
+        startTimer(data.time_left);
+        document.getElementById("answer").focus();
 
-    document.getElementById("question").innerText = data.question;
-
-    speak(data.question);
+        speak(data.question);
+    } catch (err) {
+        showError(err.message);
+    }
 }
 
 // 🔊 Text-to-Speech
 function speak(text) {
+    // Cancel any in-progress speech so the mic-coordination check is reliable.
+    window.speechSynthesis.cancel();
     const speech = new SpeechSynthesisUtterance(text);
     speech.lang = "en-US";
     window.speechSynthesis.speak(speech);
@@ -156,52 +346,87 @@ function speak(text) {
 // 🎤 Speech-to-Text
 function startListening() {
     if (!('webkitSpeechRecognition' in window)) {
-        alert("Use Chrome browser for speech recognition");
+        showError("Speech recognition not supported in this browser. Use Chrome.");
         return;
     }
+    // Don't open the mic while the AI is still speaking — otherwise the
+    // recognizer picks up the TTS audio as the candidate's answer.
+    if (window.speechSynthesis.speaking) {
+        showError("Please wait for the question to finish.");
+        return;
+    }
+    showError("");
 
     recognition = new webkitSpeechRecognition();
     recognition.lang = "en-US";
-
+    recognition.onstart = function() { setMicState(true); };
     recognition.onresult = function(event) {
-        const transcript = event.results[0][0].transcript;
-        document.getElementById("answer").value = transcript;
+        document.getElementById("answer").value = event.results[0][0].transcript;
     };
-
+    recognition.onerror = function(event) {
+        showError("Mic error: " + event.error);
+        setMicState(false);
+    };
+    recognition.onend = function() { setMicState(false); };
     recognition.start();
 }
 
 // 📤 Send Answer
 async function sendAnswer() {
-    const answer = document.getElementById("answer").value;
+    if (isSubmitting) return; // guard against double-clicks
+    const answer = document.getElementById("answer").value.trim();
+    if (!answer) {
+        showError("Please enter an answer before submitting.");
+        return;
+    }
+    showError("");
+    setSubmitting(true);
 
-    const res = await fetch("http://127.0.0.1:8000/next-question", {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({
+    try {
+        const data = await postJSON(`${API_BASE}/next-question`, {
             session_id: session_id,
             answer: answer
-        })
-    });
+        });
 
-    const data = await res.json();
+        if (data.status === "completed") {
+            showResult(data.final_result);
+            return;
+        }
 
-    if (data.status === "completed") {
-        document.getElementById("questionBox").style.display = "none";
-        document.getElementById("resultBox").style.display = "block";
-
-        document.getElementById("resultTitle").innerText = "✅ Completed";
-        document.getElementById("result").innerText =
-            "Interview completed. Results will be sent to your email.";
-    } else {
+        currentQuestion = data.question;
+        questionNumber += 1;
         document.getElementById("question").innerText = data.question;
-        document.getElementById("timer").innerText =
-            "Time Left: " + data.time_left + " sec";
+        setProgress();
+        startTimer(data.time_left);
         document.getElementById("answer").value = "";
-
+        document.getElementById("answer").focus();
         speak(data.question);
+    } catch (err) {
+        showError(err.message);
+    } finally {
+        setSubmitting(false);
     }
 }
+
+// Keyboard: Ctrl/Cmd+Enter to submit answer, Enter on start screen to begin.
+document.addEventListener("keydown", function(e) {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+        if (document.getElementById("questionBox").style.display !== "none") {
+            sendAnswer();
+        }
+    }
+    if (e.key === "Enter" && document.getElementById("startBox").style.display !== "none"
+        && (e.target.id === "email" || e.target.id === "skills")) {
+        e.preventDefault();
+        startInterview();
+    }
+});
+
+// Autofocus the email field on load.
+window.addEventListener("DOMContentLoaded", function() {
+    const email = document.getElementById("email");
+    if (email) email.focus();
+});
 </script>
 
 </body>

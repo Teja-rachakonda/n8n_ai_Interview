@@ -2,8 +2,5 @@ fastapi
 uvicorn
 openai
 python-dotenv
-fastapi
-uvicorn
-python-dotenv
 supabase
-openai
+httpx

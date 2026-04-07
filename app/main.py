@@ -1,38 +1,62 @@
-from fastapi import FastAPI
+import os
+from contextlib import asynccontextmanager
+
+# Load .env BEFORE importing any modules that read environment variables at
+# import time (db client, ai service). Import order matters here.
 from dotenv import load_dotenv
-from fastapi.middleware.cors import CORSMiddleware
-from app.routes.interview import router
 
 load_dotenv()
 
-app = FastAPI()
+from fastapi import APIRouter, FastAPI  # noqa: E402
+from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 
-# ✅ CORS (frontend connection)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-app.include_router(router)
+from app.routes.interview import router as interview_router  # noqa: E402
+from app.routes.webhook import router as webhook_router  # noqa: E402
 
 
+# Routers registered with the app. Add new routers here — no other changes needed.
+ROUTERS: list[APIRouter] = [
+    interview_router,
+    webhook_router,
+]
 
-from fastapi import FastAPI
-import requests
 
-@app.get("/test-n8n")
-def test_n8n():
-    url = "https://n8n.srv1528803.hstgr.cloud/webhook-test/interview-result"
+def _cors_origins() -> list[str]:
+    raw = os.getenv("CORS_ORIGINS", "*")
+    return [o.strip() for o in raw.split(",") if o.strip()]
 
-    response = requests.post(
-        url,
-        json={"session_id": "0f60d511-ca1d-4191-a0a5-7b5b9cb13f18"}
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup hooks (DB pools, warm caches, etc.) go here.
+    yield
+    # Shutdown hooks go here.
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(
+        title="AI Interview System",
+        version="1.0.0",
+        lifespan=lifespan,
     )
 
-    return {
-        "status": "sent",
-        "response": response.text
-    }
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_cors_origins(),
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    api_prefix = os.getenv("API_PREFIX", "")
+    for router in ROUTERS:
+        app.include_router(router, prefix=api_prefix)
+
+    @app.get("/health", tags=["health"])
+    async def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    return app
+
+
+app = create_app()
